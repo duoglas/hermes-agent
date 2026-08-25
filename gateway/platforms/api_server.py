@@ -372,6 +372,9 @@ _RUNTIME_AGENT_OVERRIDE_KEYS = (
     "args",
     "credential_pool",
     "max_tokens",
+    "responses_transport",
+    "responses_ws_url",
+    "responses_transport_provider",
 )
 
 
@@ -483,6 +486,9 @@ def _resolve_request_runtime_agent_kwargs(provider: str, target_model: Optional[
         "args": list(runtime.get("args") or []),
         "credential_pool": runtime.get("credential_pool"),
         "max_tokens": max_tokens,
+        "responses_transport": runtime.get("responses_transport", "sse"),
+        "responses_ws_url": runtime.get("responses_ws_url"),
+        "responses_transport_provider": runtime.get("responses_transport_provider"),
     }
 
 

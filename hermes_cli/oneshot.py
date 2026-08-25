@@ -485,6 +485,9 @@ def _run_agent(
             platform="cli",
             session_db=session_db,
             credential_pool=runtime.get("credential_pool"),
+            responses_transport=runtime.get("responses_transport", "sse"),
+            responses_ws_url=runtime.get("responses_ws_url"),
+            responses_transport_provider=runtime.get("responses_transport_provider"),
             fallback_model=_fb or None,
             ephemeral_system_prompt=skills_prompt,
             # Interactive callbacks are intentionally NOT wired beyond this

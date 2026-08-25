@@ -309,6 +309,11 @@ def _build_headers(
     useless ``<openai.Omit object at 0x...>`` value seen by relays.
     Prefer the SDK's ``_custom_headers`` map for caller-supplied headers.
     """
+    if api_key is None:
+        refresh_api_key = getattr(client, "_refresh_api_key", None)
+        if callable(getattr(client, "_api_key_provider", None)) and callable(refresh_api_key):
+            refresh_api_key()
+
     result: dict[str, str] = {}
 
     def merge(candidate: Any) -> None:
@@ -332,6 +337,8 @@ def _build_headers(
     merge(api_kwargs.get("extra_headers"))
 
     key = api_key if api_key is not None else getattr(client, "api_key", None)
+    if callable(key):
+        key = key()
     if isinstance(key, str) and key and key != "no-key-required":
         if not any(name.lower() == "authorization" for name in result):
             result["Authorization"] = f"Bearer {key}"

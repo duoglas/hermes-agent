@@ -199,6 +199,9 @@ def test_oneshot_wires_session_db_for_recall(monkeypatch):
                 "provider": "p",
                 "api_mode": "chat_completions",
                 "credential_pool": None,
+                "responses_transport": "websocket",
+                "responses_ws_url": "wss://oneshot.example/responses",
+                "responses_transport_provider": "custom:oneshot",
             },
         ),
     )
@@ -213,6 +216,9 @@ def test_oneshot_wires_session_db_for_recall(monkeypatch):
     assert not result.get("failed")
     assert captured["session_db"] is sentinel_db
     assert captured["enabled_toolsets"] == ["session_search"]
+    assert captured["responses_transport"] == "websocket"
+    assert captured["responses_ws_url"] == "wss://oneshot.example/responses"
+    assert captured["responses_transport_provider"] == "custom:oneshot"
     assert captured["prompt"] == "recall this"
 
 

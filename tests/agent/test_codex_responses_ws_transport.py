@@ -132,6 +132,105 @@ def test_build_headers_drops_openai_omit_sentinels():
     assert not any("Omit object" in str(v) for v in headers.values())
 
 
+def test_ws_resolves_callable_api_key_immediately_before_each_handshake(
+    monkeypatch, caplog
+):
+    import agent.codex_responses_ws_transport as transport
+
+    secrets = ["ws-refresh-one-secret", "ws-refresh-two-secret"]
+    resolver_calls = []
+    handshake_headers = []
+    socket = _FakeSocket(
+        [json.dumps({"type": "response.done", "response": {"status": "completed"}})]
+    )
+
+    def resolve_key():
+        value = secrets[len(resolver_calls)]
+        resolver_calls.append(value)
+        return value
+
+    def connect(_url, *, headers, timeout):
+        del timeout
+        handshake_headers.append(dict(headers))
+        if len(handshake_headers) == 1:
+            raise OSError("connection reset before WebSocket request start")
+        return socket
+
+    monkeypatch.setattr(transport, "_connect_websocket", connect)
+    caplog.set_level("DEBUG")
+
+    result = transport.run_generic_codex_ws_stream(
+        api_kwargs={"model": "gpt-5", "input": "hi"},
+        api_key=resolve_key,
+        provider="custom:sub2api",
+        base_url="https://relay.example.com/v1",
+        transport="websocket",
+        collect_events=lambda events, _client: (
+            list(events),
+            SimpleNamespace(status="completed"),
+        )[1],
+        interrupted=lambda: False,
+        max_attempts=2,
+    )
+
+    assert result.status == "completed"
+    assert resolver_calls == secrets
+    assert [headers["Authorization"] for headers in handshake_headers] == [
+        f"Bearer {secret}" for secret in secrets
+    ]
+    assert all(secret not in caplog.text for secret in secrets)
+
+
+def test_ws_refreshes_real_openai_callable_api_key_before_each_handshake(monkeypatch):
+    from openai import OpenAI
+
+    import agent.codex_responses_ws_transport as transport
+
+    secrets = ["sdk-refresh-one-secret", "sdk-refresh-two-secret"]
+    resolver_calls = []
+    handshake_headers = []
+    socket = _FakeSocket(
+        [json.dumps({"type": "response.done", "response": {"status": "completed"}})]
+    )
+
+    def resolve_key():
+        value = secrets[len(resolver_calls)]
+        resolver_calls.append(value)
+        return value
+
+    client = OpenAI(api_key=resolve_key, base_url="https://relay.example.com/v1")
+    assert client._api_key_provider is resolve_key
+
+    def connect(_url, *, headers, timeout):
+        del timeout
+        handshake_headers.append(dict(headers))
+        if len(handshake_headers) == 1:
+            raise OSError("connection reset before WebSocket request start")
+        return socket
+
+    monkeypatch.setattr(transport, "_connect_websocket", connect)
+
+    result = transport.run_generic_codex_ws_stream(
+        api_kwargs={"model": "gpt-5", "input": "hi"},
+        client=client,
+        provider="custom:sub2api",
+        base_url="https://relay.example.com/v1",
+        transport="websocket",
+        collect_events=lambda events, _client: (
+            list(events),
+            SimpleNamespace(status="completed"),
+        )[1],
+        interrupted=lambda: False,
+        max_attempts=2,
+    )
+
+    assert result.status == "completed"
+    assert resolver_calls == secrets
+    assert [headers["Authorization"] for headers in handshake_headers] == [
+        f"Bearer {secret}" for secret in secrets
+    ]
+
+
 def test_build_generic_ws_identity_includes_ws_url_and_transport():
     from agent.codex_responses_ws_transport import build_generic_ws_identity
 

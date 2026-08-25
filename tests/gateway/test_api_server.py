@@ -192,6 +192,9 @@ class TestAdapterInit:
                 "provider": "openai-codex",
                 "base_url": "https://example.test/v1",
                 "api_mode": "codex_responses",
+                "responses_transport": "websocket",
+                "responses_ws_url": "wss://api-global.example/responses",
+                "responses_transport_provider": "custom:api-global",
             },
         )
         monkeypatch.setattr("gateway.run._resolve_gateway_model", lambda: "gpt-5.5")
@@ -225,6 +228,9 @@ class TestAdapterInit:
         assert captured["checkpoint_max_snapshots"] == 7
         assert captured["checkpoint_max_total_size_mb"] == 321
         assert captured["checkpoint_max_file_size_mb"] == 4
+        assert captured["responses_transport"] == "websocket"
+        assert captured["responses_ws_url"] == "wss://api-global.example/responses"
+        assert captured["responses_transport_provider"] == "custom:api-global"
 
 
 # ---------------------------------------------------------------------------
@@ -2559,6 +2565,40 @@ class TestModelRoutesAgentCreation:
         assert captured["model"] == "other/model"
         assert captured["provider"] == "otherprov"
         assert captured["api_key"] == "sk-otherprov"
+
+    def test_request_provider_runtime_forwards_responses_transport_keys(self, monkeypatch):
+        captured = {}
+
+        class FakeAgent:
+            def __init__(self, **kwargs):
+                captured.update(kwargs)
+
+        _patch_create_agent_runtime(monkeypatch, captured, FakeAgent)
+        monkeypatch.setattr(
+            "gateway.platforms.api_server._resolve_request_runtime_agent_kwargs",
+            lambda provider, target_model=None: {
+                "provider": provider,
+                "api_key": "sk-request",
+                "base_url": "https://request.example/v1",
+                "api_mode": "codex_responses",
+                "responses_transport": "auto",
+                "responses_ws_url": "wss://request.example/responses",
+                "responses_transport_provider": "custom:request",
+            },
+        )
+        adapter = _make_routing_adapter({})
+        monkeypatch.setattr(adapter, "_ensure_session_db", lambda: None)
+        monkeypatch.setattr(adapter, "_session_model_override_for", lambda *_: None)
+
+        adapter._create_agent(
+            session_id="s1",
+            requested_model="gpt-request",
+            requested_provider="custom:request",
+        )
+
+        assert captured["responses_transport"] == "auto"
+        assert captured["responses_ws_url"] == "wss://request.example/responses"
+        assert captured["responses_transport_provider"] == "custom:request"
 
 
     def test_session_model_override_beats_route(self, monkeypatch):

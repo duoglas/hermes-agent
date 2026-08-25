@@ -584,6 +584,38 @@ class TestRunJobSessionPersistence:
         fake_db.close.assert_called_once()
         mock_agent.close.assert_called_once()
 
+    def test_run_job_forwards_responses_transport_runtime_to_agent(self, tmp_path):
+        job = {"id": "transport-job", "name": "transport", "prompt": "hello"}
+        fake_db = MagicMock()
+        runtime = {
+            "api_key": "test-key",
+            "base_url": "https://example.invalid/v1",
+            "provider": "custom:cron",
+            "api_mode": "codex_responses",
+            "responses_transport": "websocket",
+            "responses_ws_url": "wss://cron.example/responses",
+            "responses_transport_provider": "custom:cron",
+        }
+
+        with patch("cron.scheduler._hermes_home", tmp_path), \
+             patch("cron.scheduler._resolve_origin", return_value=None), \
+             patch("hermes_cli.env_loader.load_hermes_dotenv"), \
+             patch("hermes_cli.env_loader.reset_secret_source_cache"), \
+             patch("hermes_state.SessionDB", return_value=fake_db), \
+             patch("hermes_cli.runtime_provider.resolve_runtime_provider", return_value=runtime), \
+             patch("tools.mcp_tool.discover_mcp_tools", return_value=[]), \
+             patch("run_agent.AIAgent") as mock_agent_cls:
+            mock_agent = MagicMock()
+            mock_agent.run_conversation.return_value = {"final_response": "ok"}
+            mock_agent_cls.return_value = mock_agent
+            success, _, _, error = run_job(job)
+
+        assert success is True, error
+        kwargs = mock_agent_cls.call_args.kwargs
+        assert kwargs["responses_transport"] == "websocket"
+        assert kwargs["responses_ws_url"] == "wss://cron.example/responses"
+        assert kwargs["responses_transport_provider"] == "custom:cron"
+
 
     @contextlib.contextmanager
     def _run_job_patches(self, tmp_path, extra=()):
