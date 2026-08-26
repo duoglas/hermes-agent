@@ -37,7 +37,7 @@ jobs:
         run: uv python install 3.11
 
       - name: Install focused test dependencies
-        run: uv sync --locked --python 3.11 --extra dev
+        run: uv sync --locked --python 3.11 --extra dev --extra messaging
 
       - name: Configure fork and upstream remotes
         run: |
