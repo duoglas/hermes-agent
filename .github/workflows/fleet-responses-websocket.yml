@@ -1,0 +1,88 @@
+name: Fleet Responses WebSocket
+
+on:
+  push:
+    branches:
+      - fleet/responses-websocket
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fleet-responses-websocket-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  focused-gates:
+    name: Focused WS gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # 8.2.0
+        with:
+          version: "0.9.28"
+          enable-cache: true
+          cache-dependency-glob: |
+            pyproject.toml
+            uv.lock
+
+      - name: Set up Python 3.11
+        run: uv python install 3.11
+
+      - name: Install focused test dependencies
+        run: uv sync --locked --python 3.11 --extra dev
+
+      - name: Configure fork and upstream remotes
+        run: |
+          git remote rename origin fork
+          git remote add origin https://github.com/NousResearch/hermes-agent.git
+          git fetch --no-tags origin main
+
+      - name: Validate maintenance script
+        run: |
+          bash -n scripts/fleet-ws-upgrade-check.sh
+          scripts/fleet-ws-upgrade-check.sh --repo . --status
+
+      - name: Run focused Responses WebSocket tests
+        env:
+          OPENROUTER_API_KEY: ""
+          OPENAI_API_KEY: ""
+          NOUS_API_KEY: ""
+        run: |
+          uv run pytest -q \
+            tests/agent/test_codex_responses_ws_transport.py \
+            tests/hermes_cli/test_user_providers_model_switch.py \
+            tests/run_agent/test_run_agent_codex_responses.py \
+            tests/cron/test_scheduler.py \
+            tests/gateway/test_api_server.py \
+            tests/hermes_cli/test_tui_resume_flow.py \
+            tests/scripts/test_fleet_ws_upgrade_check.py
+
+      - name: Run focused static gates
+        run: |
+          uv run ruff check \
+            agent/codex_responses_ws_transport.py \
+            agent/codex_runtime.py \
+            agent/error_classifier.py \
+            hermes_cli/runtime_provider.py \
+            tests/agent/test_codex_responses_ws_transport.py \
+            tests/run_agent/test_run_agent_codex_responses.py \
+            tests/scripts/test_fleet_ws_upgrade_check.py
+          uv run python -m compileall -q \
+            agent/codex_responses_ws_transport.py \
+            agent/codex_runtime.py \
+            agent/error_classifier.py \
+            hermes_cli/runtime_provider.py
+          git diff --check
+
+      - name: Compare with current upstream main
+        run: |
+          git diff --check origin/main...HEAD
+          git log --oneline --reverse origin/main..HEAD
